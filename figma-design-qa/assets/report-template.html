@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Figma 设计走查报告</title>
+<!--
+  生成方式（关键：数据与代码彻底分离，不要把数据拼进可执行 JS）：
+    DATA = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+    html = template.replace("__QA_DATA__", DATA)
+  然后 node --check 抽出的第二个 <script> 内容，语法通过再交付。
+-->
+<style>
+:root{--blk:#d92d20;--bg:#0f1216;--panel:#171b21;--line:#272d36;--txt:#e6e9ee;--mut:#9aa4b2;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font:14px/1.6 -apple-system,"PingFang SC",system-ui,sans-serif;padding:24px}
+h1{font-size:22px;margin-bottom:4px}.sub{color:var(--mut);margin-bottom:20px}
+.cards{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px;min-width:120px}
+.card .n{font-size:26px;font-weight:700}.card .l{color:var(--mut);font-size:12px}
+.bar{display:flex;height:10px;border-radius:6px;overflow:hidden;margin-top:8px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;align-items:center}
+.chip{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:20px;padding:5px 14px;cursor:pointer;font-size:13px}
+.chip.on{background:#2563eb;border-color:#2563eb}
+.screen{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:20px}
+.screen h2{font-size:16px;margin-bottom:12px}
+.imgrow{display:flex;gap:16px;flex-wrap:wrap}
+.imgbox{flex:1;min-width:280px;position:relative}
+.imgbox .cap{color:var(--mut);font-size:12px;margin-bottom:6px}
+.imgbox img{width:100%;border:1px solid var(--line);border-radius:8px;display:block}
+.anno{position:absolute;border:2px solid var(--blk);border-radius:4px;box-shadow:0 0 0 2px rgba(217,45,32,.25)}
+.anno .tag{position:absolute;top:-11px;left:-2px;background:var(--blk);color:#fff;font-size:11px;font-weight:700;padding:0 6px;border-radius:4px}
+.anno.hl{border-width:3px;box-shadow:0 0 0 4px rgba(217,45,32,.5)}
+table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+tr[data-fid]{cursor:pointer}tr.hl{background:rgba(37,99,235,.15)}
+.sev{display:inline-block;padding:1px 8px;border-radius:10px;color:#fff;font-size:12px}
+.sev-阻塞{background:#d92d20}.sev-严重{background:#f79009}.sev-一般{background:#eab308;color:#1a1a1a}.sev-优化{background:#64748b}.sev-通过{background:#16a34a}
+.num{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;background:var(--blk);color:#fff;border-radius:50%;font-size:12px;font-weight:700}
+.conf{color:var(--mut);font-size:12px}
+</style></head><body>
+<h1 id="title"></h1><div class="sub" id="subtitle"></div>
+<div class="cards" id="cards"></div><div class="filters" id="filters"></div><div id="screens"></div>
+
+<script id="qa-data" type="application/json">__QA_DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById("qa-data").textContent);
+const SEVS=["阻塞","严重","一般","优化","通过"];
+const CATS=["布局间距","颜色","字体","文案","图标图片","组件状态"];
+const SEVCOLOR={"阻塞":"#d92d20","严重":"#f79009","一般":"#eab308","优化":"#64748b","通过":"#16a34a"};
+let filterSev=null,filterCat=null;
+document.getElementById("title").textContent=D.meta.title||"Figma 设计走查报告";
+document.getElementById("subtitle").textContent=(D.meta.date||"")+" · "+(D.screens||[]).length+" 屏 · "+(D.findings||[]).length+" 个问题 · fileKey "+(D.meta.fileKey||"-");
+function renderCards(){
+ const f=D.findings||[];
+ const bySev=SEVS.map(s=>({s,n:f.filter(x=>x.severity===s).length}));
+ const total=f.length||1;
+ const seg=bySev.map(b=>'<div style="width:'+(b.n/total*100)+'%;background:'+SEVCOLOR[b.s]+'"></div>').join("");
+ let html='<div class="card"><div class="n">'+(D.screens||[]).length+'</div><div class="l">走查屏数</div></div>';
+ html+='<div class="card"><div class="n">'+f.length+'</div><div class="l">问题总数</div><div class="bar">'+seg+'</div></div>';
+ bySev.forEach(b=>{html+='<div class="card"><div class="n" style="color:'+SEVCOLOR[b.s]+'">'+b.n+'</div><div class="l">'+b.s+'</div></div>';});
+ document.getElementById("cards").innerHTML=html;
+}
+function renderFilters(){
+ let html='<span class="chip '+(!filterSev&&!filterCat?"on":"")+'" onclick="clearF()">全部</span>';
+ SEVS.forEach(s=>html+='<span class="chip '+(filterSev===s?"on":"")+'" onclick="setSev(\''+s+'\')">'+s+'</span>');
+ html+='<span style="width:12px"></span>';
+ CATS.forEach(c=>html+='<span class="chip '+(filterCat===c?"on":"")+'" onclick="setCat(\''+c+'\')">'+c+'</span>');
+ document.getElementById("filters").innerHTML=html;
+}
+function clearF(){filterSev=filterCat=null;render();}
+function setSev(s){filterSev=filterSev===s?null:s;render();}
+function setCat(c){filterCat=filterCat===c?null:c;render();}
+function visibleFindings(scr){return (D.findings||[]).filter(f=>f.screenId===scr.id&&(!filterSev||f.severity===filterSev)&&(!filterCat||f.category===filterCat));}
+function renderScreens(){
+ let html="";
+ (D.screens||[]).forEach(scr=>{
+  const fs=visibleFindings(scr);
+  if((filterSev||filterCat)&&fs.length===0)return;
+  const anno=(side)=>fs.filter(f=>f.side===side).map(f=>{const b=f.bbox||{x:0,y:0,w:0,h:0};return '<div class="anno" id="anno-'+f.id+'" style="left:'+(b.x*100)+'%;top:'+(b.y*100)+'%;width:'+(b.w*100)+'%;height:'+(b.h*100)+'%"><span class="tag">'+f.id+'</span></div>';}).join("");
+  const rows=fs.map(f=>'<tr data-fid="'+f.id+'" onclick="hl('+f.id+')"><td><span class="num">'+f.id+'</span></td><td>'+f.category+'</td><td><span class="sev sev-'+f.severity+'">'+f.severity+'</span></td><td>'+(f.designValue||"-")+'</td><td>'+(f.liveValue||"-")+' <span class="conf">'+(f.confidence?"("+f.confidence+")":"")+'</span></td><td>'+(f.suggestion||"")+'</td></tr>').join("");
+  html+='<div class="screen"><h2>'+scr.name+'</h2><div class="imgrow"><div class="imgbox"><div class="cap">设计稿</div>'+(scr.designImg?'<img src="'+scr.designImg+'">':'<div style="color:#64748b">（无设计图）</div>')+anno("design")+'</div><div class="imgbox"><div class="cap">线上</div>'+(scr.liveImg?'<img src="'+scr.liveImg+'">':'<div style="color:#64748b">（无线上图）</div>')+anno("live")+'</div></div><table><thead><tr><th>#</th><th>类别</th><th>严重度</th><th>设计值</th><th>实现值(置信度)</th><th>修复建议</th></tr></thead><tbody>'+(rows||'<tr><td colspan=6 style="color:#64748b">无匹配问题</td></tr>')+'</tbody></table></div>';
+ });
+ document.getElementById("screens").innerHTML=html||'<div style="color:#64748b">无匹配结果</div>';
+}
+function hl(id){
+ document.querySelectorAll(".anno.hl").forEach(e=>e.classList.remove("hl"));
+ document.querySelectorAll("tr.hl").forEach(e=>e.classList.remove("hl"));
+ const a=document.getElementById("anno-"+id);if(a){a.classList.add("hl");a.scrollIntoView({behavior:"smooth",block:"center"});}
+ const r=document.querySelector('tr[data-fid="'+id+'"]');if(r)r.classList.add("hl");
+}
+function render(){renderCards();renderFilters();renderScreens();}
+render();
+</script></body></html>

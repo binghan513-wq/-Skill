@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Figma 设计↔代码 对比报告</title>
+<!--
+  生成方式（关键：数据与代码彻底分离，不要把数据拼进可执行 JS）：
+    DATA = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+    html = template.replace("__QA_DATA__", DATA)
+  然后 node --check 抽出的第二个 <script> 内容，语法通过再交付。
+-->
+<style>
+:root{--blk:#d92d20;--bg:#0f1216;--panel:#171b21;--line:#272d36;--txt:#e6e9ee;--mut:#9aa4b2;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--txt);font:14px/1.6 -apple-system,"PingFang SC",system-ui,sans-serif;padding:24px}
+h1{font-size:22px;margin-bottom:4px}.sub{color:var(--mut);margin-bottom:20px}
+.cards{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 20px;min-width:120px}
+.card .n{font-size:26px;font-weight:700}.card .l{color:var(--mut);font-size:12px}
+.bar{display:flex;height:10px;border-radius:6px;overflow:hidden;margin-top:8px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px;align-items:center}
+.chip{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:20px;padding:5px 14px;cursor:pointer;font-size:13px}
+.chip.on{background:#2563eb;border-color:#2563eb}
+.comp{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:20px}
+.comp h2{font-size:16px;margin-bottom:4px}
+.comp .meta{color:var(--mut);font-size:12px;margin-bottom:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.comp .thumb{float:right;max-width:180px;max-height:120px;border:1px solid var(--line);border-radius:8px;margin:0 0 8px 12px}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{color:var(--mut);font-weight:600}
+.sev{display:inline-block;padding:1px 8px;border-radius:10px;color:#fff;font-size:12px}
+.sev-阻塞{background:#d92d20}.sev-严重{background:#f79009}.sev-一般{background:#eab308;color:#1a1a1a}.sev-优化{background:#64748b}.sev-通过{background:#16a34a}
+.st{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid var(--line)}
+.st-一致{color:#16a34a;border-color:#16a34a}.st-不符{color:#f79009;border-color:#f79009}.st-缺失{color:#d92d20;border-color:#d92d20}.st-需人工确认{color:#9aa4b2}
+.num{display:inline-block;width:20px;height:20px;line-height:20px;text-align:center;background:var(--blk);color:#fff;border-radius:50%;font-size:12px;font-weight:700}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.tok{font-size:12px}.tok-用token{color:#16a34a}.tok-硬编{color:#f79009}.tok-token值不符{color:#d92d20}
+.ref{color:#7dd3fc;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+</style></head><body>
+<h1 id="title"></h1><div class="sub" id="subtitle"></div>
+<div class="cards" id="cards"></div><div class="filters" id="filters"></div><div id="comps"></div>
+
+<script id="qa-data" type="application/json">__QA_DATA__</script>
+<script>
+const D = JSON.parse(document.getElementById("qa-data").textContent);
+const SEVS=["阻塞","严重","一般","优化","通过"];
+const CATS=["颜色","字体","布局间距","尺寸","文案","组件状态"];
+const SEVCOLOR={"阻塞":"#d92d20","严重":"#f79009","一般":"#eab308","优化":"#64748b","通过":"#16a34a"};
+let filterSev=null,filterCat=null,filterMismatch=false;
+document.getElementById("title").textContent=D.meta.title||"Figma 设计↔代码 对比报告";
+document.getElementById("subtitle").textContent=(D.meta.date||"")+" · "+(D.components||[]).length+" 个组件 · "+(D.findings||[]).length+" 条对比 · repo "+(D.meta.repo||"-")+" · fileKey "+(D.meta.fileKey||"-");
+function pct(n,d){return d?Math.round(n/d*100):0;}
+function renderCards(){
+ const f=D.findings||[];
+ const bySev=SEVS.map(s=>({s,n:f.filter(x=>x.severity===s).length}));
+ const total=f.length||1;
+ const seg=bySev.map(b=>'<div style="width:'+(b.n/total*100)+'%;background:'+SEVCOLOR[b.s]+'"></div>').join("");
+ const consistent=f.filter(x=>x.status==="一致").length;
+ const withToken=f.filter(x=>x.tokenUsage&&x.tokenUsage.indexOf("用token")===0).length;
+ let html='<div class="card"><div class="n">'+(D.components||[]).length+'</div><div class="l">组件数</div></div>';
+ html+='<div class="card"><div class="n">'+f.length+'</div><div class="l">对比条目</div><div class="bar">'+seg+'</div></div>';
+ html+='<div class="card"><div class="n" style="color:#16a34a">'+pct(consistent,f.length)+'%</div><div class="l">一致率 '+consistent+'/'+f.length+'</div></div>';
+ html+='<div class="card"><div class="n" style="color:#16a34a">'+pct(withToken,f.length)+'%</div><div class="l">token 落地率 '+withToken+'/'+f.length+'</div></div>';
+ bySev.forEach(b=>{html+='<div class="card"><div class="n" style="color:'+SEVCOLOR[b.s]+'">'+b.n+'</div><div class="l">'+b.s+'</div></div>';});
+ document.getElementById("cards").innerHTML=html;
+}
+function renderFilters(){
+ let html='<span class="chip '+(!filterSev&&!filterCat&&!filterMismatch?"on":"")+'" onclick="clearF()">全部</span>';
+ SEVS.forEach(s=>html+='<span class="chip '+(filterSev===s?"on":"")+'" onclick="setSev(\''+s+'\')">'+s+'</span>');
+ html+='<span style="width:12px"></span>';
+ CATS.forEach(c=>html+='<span class="chip '+(filterCat===c?"on":"")+'" onclick="setCat(\''+c+'\')">'+c+'</span>');
+ html+='<span style="width:12px"></span>';
+ html+='<span class="chip '+(filterMismatch?"on":"")+'" onclick="toggleMismatch()">仅看不符</span>';
+ document.getElementById("filters").innerHTML=html;
+}
+function clearF(){filterSev=filterCat=null;filterMismatch=false;render();}
+function setSev(s){filterSev=filterSev===s?null:s;render();}
+function setCat(c){filterCat=filterCat===c?null:c;render();}
+function toggleMismatch(){filterMismatch=!filterMismatch;render();}
+function visibleFindings(comp){return (D.findings||[]).filter(f=>f.componentId===comp.id&&(!filterSev||f.severity===filterSev)&&(!filterCat||f.category===filterCat)&&(!filterMismatch||(f.status&&f.status!=="一致")));}
+function renderComps(){
+ let html="";
+ (D.components||[]).forEach(comp=>{
+  const fs=visibleFindings(comp);
+  if((filterSev||filterCat||filterMismatch)&&fs.length===0)return;
+  const thumb=comp.designThumb?'<img class="thumb" src="'+comp.designThumb+'">':"";
+  const rows=fs.map(f=>'<tr><td><span class="num">'+f.id+'</span></td><td>'+f.category+'</td><td><span class="sev sev-'+f.severity+'">'+f.severity+'</span></td><td class="mono">'+(f.designValue||"-")+'</td><td class="mono">'+(f.codeValue||"-")+'</td><td><span class="tok tok-'+tokClass(f.tokenUsage)+'">'+(f.tokenUsage||"-")+'</span></td><td><span class="st st-'+(f.status||"需人工确认")+'">'+(f.status||"需人工确认")+'</span></td><td class="ref">'+(f.codeRef||"-")+'</td><td>'+(f.suggestion||"")+'</td></tr>').join("");
+  html+='<div class="comp">'+thumb+'<h2>'+comp.name+'</h2><div class="meta">node '+(comp.nodeId||"-")+' ↔ '+(comp.codeSrc||"-")+(comp.codeName?" ("+comp.codeName+")":"")+'</div><table><thead><tr><th>#</th><th>类别</th><th>严重度</th><th>设计值</th><th>代码值</th><th>token落地</th><th>状态</th><th>file:line</th><th>建议</th></tr></thead><tbody>'+(rows||'<tr><td colspan=9 style="color:#64748b">无匹配条目</td></tr>')+'</tbody></table></div>';
+ });
+ document.getElementById("comps").innerHTML=html||'<div style="color:#64748b">无匹配结果</div>';
+}
+function tokClass(t){if(!t)return"硬编";if(t.indexOf("用token")===0)return"用token";if(t.indexOf("token值不符")===0)return"token值不符";return"硬编";}
+function render(){renderCards();renderFilters();renderComps();}
+render();
+</script></body></html>
